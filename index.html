@@ -1,0 +1,1714 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>かんじがくしゅうゲーム</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: "Hiragino Maru Gothic Pro", "BIZ UDGothic", "ヒラギノ丸ゴ ProN", sans-serif;
+      min-height: 100vh;
+      background: linear-gradient(160deg, #fff9f0 0%, #fff0f5 100%);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      overflow-x: hidden;
+    }
+
+    .screen {
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      gap: 16px;
+      width: 100%;
+      max-width: 540px;
+      animation: fadeIn 0.35s ease;
+    }
+    .screen.active { display: flex; }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(18px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    .title-heading {
+      font-size: clamp(2rem, 8vw, 3rem);
+      color: #e65100;
+      text-align: center;
+      text-shadow: 2px 2px 0 #ffe082;
+      line-height: 1.4;
+    }
+    .subtitle {
+      font-size: clamp(1rem, 4vw, 1.3rem);
+      color: #555;
+      text-align: center;
+      line-height: 1.8;
+    }
+
+    .credit {
+      font-size: 0.75rem;
+      color: #999;
+      text-align: center;
+      line-height: 1.6;
+      margin-top: 4px;
+    }
+
+    .bear-wrap {
+      filter: drop-shadow(4px 6px 8px rgba(0,0,0,0.15));
+    }
+    .bear-wrap.bounce { animation: bounce-pop 0.6s ease; }
+    @keyframes bounce-pop {
+      0%   { transform: translateY(0) scale(1); }
+      30%  { transform: translateY(-18px) scale(1.05); }
+      60%  { transform: translateY(-8px) scale(1.02); }
+      100% { transform: translateY(0) scale(1); }
+    }
+
+    /* トップ画面マスコットの常時バウンス */
+    @keyframes bounce {
+      0%, 100% { transform: translateY(0); }
+      50%      { transform: translateY(-10px); }
+    }
+    #screen-title .bear-wrap {
+      animation: bounce 2s ease-in-out infinite;
+    }
+
+    button {
+      font-family: "Hiragino Maru Gothic Pro", "BIZ UDGothic", "ヒラギノ丸ゴ ProN", sans-serif;
+      cursor: pointer;
+      border: none;
+      transition: transform 0.15s, box-shadow 0.15s, background 0.2s;
+    }
+    button:active { transform: scale(0.95) !important; }
+
+    .btn-start {
+      font-size: clamp(1.4rem, 5vw, 1.9rem);
+      padding: 16px 48px;
+      background: #f07400;
+      color: #fff;
+      border-radius: 999px;
+      box-shadow: 0 6px 0 #b05000;
+      letter-spacing: 0.08em;
+    }
+    .btn-start:hover { background: #ff8519; box-shadow: 0 6px 0 #b05000; }
+    /* 押したとき沈み込む（グローバルの scale より優先） */
+    .btn-start:active {
+      transform: translateY(3px) !important;
+      box-shadow: 0 3px 0 #b05000;
+    }
+
+    .progress-wrap {
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .progress-bar-bg {
+      width: 100%;
+      background: #ffd9b3;
+      border-radius: 999px;
+      height: 10px;
+      overflow: hidden;
+    }
+    .progress-bar-fill {
+      height: 100%;
+      background: #f07400;
+      border-radius: 999px;
+      transition: width 0.4s ease;
+    }
+    .progress-text {
+      font-size: clamp(0.95rem, 3vw, 1.1rem);
+      color: #888;
+      align-self: flex-end;
+    }
+
+    /* ── 読みクイズ ── */
+    .kanji-card {
+      background: #fff;
+      border: 2.5px solid #ffd9b3;
+      border-radius: 28px;
+      padding: 20px 40px;
+      box-shadow: 0 6px 24px rgba(0,0,0,0.10);
+      text-align: center;
+    }
+
+    /* 音読み / 訓読みバッジ */
+    .reading-type-badge {
+      font-size: clamp(0.75rem, 2.5vw, 0.9rem);
+      font-weight: bold;
+      padding: 3px 14px;
+      border-radius: 999px;
+      margin-bottom: 6px;
+      display: inline-block;
+      letter-spacing: 0.05em;
+    }
+    .badge-on  { background: #e8f5e9; color: #2e7d32; border: 1px solid #a5d6a7; }
+    .badge-kun { background: #e8f5e9; color: #2e7d32; border: 1px solid #a5d6a7; }
+
+    .kanji-display {
+      font-size: clamp(5rem, 22vw, 9rem);
+      color: #1a1a1a;
+      line-height: 1.1;
+      user-select: none;
+    }
+    .kanji-hint {
+      font-size: clamp(0.9rem, 3vw, 1.1rem);
+      color: #888;
+      margin-top: 4px;
+    }
+
+    .choices {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+      width: 100%;
+    }
+    .btn-choice {
+      font-size: clamp(1.4rem, 5.5vw, 2rem);
+      padding: 18px;
+      background: #fff;
+      color: #333;
+      border: 2.5px solid #a8d8a8;
+      border-radius: 16px;
+      box-shadow: 0 4px 10px rgba(0,0,0,0.08);
+      letter-spacing: 0.05em;
+    }
+    .btn-choice:hover:not(:disabled) {
+      background: #f1f8e9;
+      transform: scale(1.04);
+      box-shadow: 0 6px 16px rgba(0,0,0,0.12);
+    }
+    .btn-choice.correct {
+      background: #e8f5e9;
+      color: #2e7d32;
+      border-color: #52b788;
+      box-shadow: 0 4px 14px rgba(82,183,136,0.35);
+    }
+    .btn-choice.wrong {
+      background: #fdecea;
+      color: #c0392b;
+      border-color: #f4845f;
+      box-shadow: 0 4px 14px rgba(244,132,95,0.35);
+    }
+    .btn-choice:disabled { cursor: default; }
+
+    .feedback {
+      font-size: clamp(1.1rem, 4vw, 1.4rem);
+      min-height: 38px;
+      text-align: center;
+      font-weight: bold;
+    }
+    .feedback.ok  { color: #2e7d32; }
+    .feedback.ng  { color: #c62828; }
+
+    /* ── 結果画面 ── */
+    .result-heading {
+      font-size: clamp(2rem, 7vw, 2.8rem);
+      color: #e65100;
+      text-shadow: 2px 2px 0 #ffe082;
+    }
+    .score-text {
+      font-size: clamp(1.2rem, 4.5vw, 1.5rem);
+      color: #444;
+      text-align: center;
+      white-space: nowrap;
+    }
+    .rank-card {
+      background: #fff;
+      border-radius: 28px;
+      padding: 28px 22px;
+      box-shadow: 0 6px 28px rgba(0,0,0,0.12);
+      text-align: center;
+      width: 100%;
+    }
+    .rank-label {
+      font-size: clamp(0.9rem, 3vw, 1.1rem);
+      color: #888;
+      margin-bottom: 8px;
+    }
+    .rank-title {
+      font-size: clamp(1.7rem, 7vw, 2.6rem);
+      color: #e65100;
+      letter-spacing: 0.03em;
+      line-height: 1.3;
+      white-space: nowrap;
+    }
+    .rank-desc {
+      font-size: clamp(1rem, 3.5vw, 1.25rem);
+      color: #555;
+      margin-top: 10px;
+      line-height: 1.7;
+      white-space: pre-line;
+    }
+
+    /* ── 紙吹雪 ── */
+    .confetti-container {
+      position: fixed;
+      top: 0; left: 0;
+      width: 100%; height: 100%;
+      pointer-events: none;
+      overflow: hidden;
+      z-index: 999;
+    }
+    .confetti-piece {
+      position: absolute;
+      opacity: 0;
+      animation: fall linear forwards;
+    }
+    @keyframes fall {
+      0%   { opacity: 1; transform: translateY(-20px) rotate(0deg); }
+      100% { opacity: 0; transform: translateY(110vh) rotate(720deg); }
+    }
+
+    /* ── コース選択 ── */
+    .course-heading {
+      font-size: clamp(1.8rem, 7vw, 2.6rem);
+      color: #e65100;
+      text-align: center;
+      text-shadow: 2px 2px 0 #ffe082;
+    }
+    .course-list {
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .btn-course {
+      width: 100%;
+      padding: 20px 24px;
+      background: #fff;
+      border-radius: 24px;
+      border: 2px solid #f0e4d6;
+      box-shadow: 0 4px 14px rgba(0,0,0,0.08);
+      display: flex;
+      align-items: center;
+      gap: 18px;
+      text-align: left;
+    }
+    .btn-course:hover { transform: scale(1.02); box-shadow: 0 8px 22px rgba(0,0,0,0.14); }
+    /* 難易度別の左ボーダーカラー */
+    .btn-course-green  { border-left: 8px solid #52b788; }  /* 10問 */
+    .btn-course-green:hover  { background: #f1f8e9; }
+    .btn-course-orange { border-left: 8px solid #f9c74f; }  /* 20問 */
+    .btn-course-orange:hover { background: #fffbf0; }
+    .btn-course-red    { border-left: 8px solid #f4845f; }  /* 30問 */
+    .btn-course-red:hover    { background: #fdf0ec; }
+    .btn-course-emoji {
+      font-size: clamp(2rem, 7vw, 2.6rem);
+      line-height: 1;
+      flex-shrink: 0;
+    }
+    .btn-course-label {
+      font-size: clamp(1.2rem, 4.5vw, 1.65rem);
+      color: #1a1a1a;
+      line-height: 1.3;
+    }
+    .btn-course-sub {
+      font-size: clamp(0.85rem, 3vw, 1.05rem);
+      color: #888;
+      margin-top: 3px;
+    }
+
+    /* ── モード切り替えトグル ── */
+    .mode-toggle {
+      display: flex;
+      gap: 10px;
+      width: 100%;
+    }
+    .btn-mode {
+      flex: 1;
+      padding: 11px 6px;
+      border-radius: 999px;
+      font-size: clamp(0.95rem, 3.5vw, 1.15rem);
+      background: #fff;
+      color: #f07400;
+      border: 2.5px solid #f07400;
+      letter-spacing: 0.04em;
+      transition: transform 0.15s, box-shadow 0.15s, background 0.2s;
+    }
+    .btn-mode.active {
+      background: #f07400;
+      color: #fff;
+      border-color: #f07400;
+      box-shadow: 0 4px 12px rgba(240,116,0,0.35);
+    }
+    .btn-mode:hover:not(.active) {
+      background: #fff3e8;
+      transform: scale(1.02);
+    }
+
+    /* ── 穴埋めクイズ ── */
+    .badge-ana { background: #fce4ec; color: #880e4f; border: 1px solid #f48fb1; }
+
+    .anaume-sentence-card {
+      background: #fff;
+      border-radius: 28px;
+      padding: 26px 28px 22px;
+      box-shadow: 0 6px 24px rgba(0,0,0,0.10);
+      text-align: center;
+      width: 100%;
+    }
+    .anaume-sentence {
+      font-size: clamp(1.5rem, 5.5vw, 2.2rem);
+      color: #1a1a1a;
+      line-height: 2;
+      margin-top: 10px;
+    }
+    .anaume-hint {
+      color: #e65100;
+      font-weight: bold;
+    }
+    .btn-kanji-choice {
+      font-size: clamp(2.5rem, 9vw, 3.6rem);
+      padding: 22px 8px;
+      background: #fff;
+      color: #333;
+      border: 3px solid #7e57c2;
+      border-radius: 18px;
+      box-shadow: 0 4px 10px rgba(0,0,0,0.08);
+      transition: transform 0.15s, box-shadow 0.15s, background 0.2s;
+    }
+    .btn-kanji-choice:hover:not(:disabled) {
+      background: #ede7f6;
+      transform: scale(1.04);
+      box-shadow: 0 6px 16px rgba(0,0,0,0.12);
+    }
+    .btn-kanji-choice.correct {
+      background: linear-gradient(135deg, #66bb6a, #388e3c);
+      color: #fff;
+      border-color: #2e7d32;
+      box-shadow: 0 4px 14px rgba(56,142,60,0.45);
+    }
+    .btn-kanji-choice.wrong {
+      background: linear-gradient(135deg, #ef5350, #c62828);
+      color: #fff;
+      border-color: #b71c1c;
+      box-shadow: 0 4px 14px rgba(198,40,40,0.4);
+    }
+    .btn-kanji-choice:disabled { cursor: default; }
+
+    /* ── クマエリア（クマのサイズだけで中央寄せ・ボタンは絶対配置） ── */
+    .bear-area {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+    }
+
+    /* ── さいしょからボタン（クマの下・中央。狭いスマホ画面でも切れないよう通常配置） ── */
+    .restart-btn {
+      position: static;
+      font-size: 16px;
+      font-weight: bold;
+      white-space: nowrap;
+      padding: 8px 18px;
+      background: rgba(255,255,255,0.88);
+      color: #999;
+      border: 1.5px solid #ddd;
+      border-radius: 20px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.10);
+      letter-spacing: 0.03em;
+      font-family: "Hiragino Maru Gothic Pro", "BIZ UDGothic", "ヒラギノ丸ゴ ProN", sans-serif;
+    }
+    .restart-btn:hover { background: #fff; color: #666; transform: scale(1.05); }
+
+    /* ── 確認モーダル ── */
+    .restart-modal-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.48);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 500;
+      animation: fadeIn 0.18s ease;
+    }
+    .restart-modal-box {
+      background: #fff;
+      border-radius: 24px;
+      padding: 36px 36px 28px;
+      text-align: center;
+      box-shadow: 0 12px 40px rgba(0,0,0,0.22);
+      display: flex;
+      flex-direction: column;
+      gap: 22px;
+      max-width: 320px;
+      width: 88%;
+    }
+    .restart-modal-text {
+      font-size: clamp(1.05rem, 4vw, 1.3rem);
+      color: #333;
+      line-height: 1.8;
+    }
+    .restart-modal-btns {
+      display: flex;
+      gap: 14px;
+    }
+    .btn-modal-yes {
+      flex: 1;
+      padding: 14px 8px;
+      background: linear-gradient(135deg, #ef5350, #c62828);
+      color: #fff;
+      border-radius: 16px;
+      font-size: clamp(1.05rem, 3.8vw, 1.25rem);
+      box-shadow: 0 4px 12px rgba(198,40,40,0.35);
+      font-family: "Hiragino Maru Gothic Pro", "BIZ UDGothic", "ヒラギノ丸ゴ ProN", sans-serif;
+    }
+    .btn-modal-yes:hover { transform: scale(1.05); }
+    .btn-modal-no {
+      flex: 1;
+      padding: 14px 8px;
+      background: #f5f5f5;
+      color: #555;
+      border: 2px solid #e0e0e0;
+      border-radius: 16px;
+      font-size: clamp(1.05rem, 3.8vw, 1.25rem);
+      font-family: "Hiragino Maru Gothic Pro", "BIZ UDGothic", "ヒラギノ丸ゴ ProN", sans-serif;
+    }
+    .btn-modal-no:hover { background: #eeeeee; transform: scale(1.04); }
+  </style>
+</head>
+<body>
+
+<div class="confetti-container" id="confetti-container"></div>
+
+<!-- ══ タイトル画面 ══ -->
+<div class="screen active" id="screen-title">
+  <h1 class="title-heading">かんじ<br>がくしゅう<br>ゲーム</h1>
+
+  <div class="bear-wrap">
+    <svg width="130" height="182" viewBox="0 0 200 280" xmlns="http://www.w3.org/2000/svg">
+      <path d="M 80 227 L 76 256" stroke="#e8a857" stroke-width="25" stroke-linecap="round" fill="none"/>
+      <path d="M 120 227 L 124 256" stroke="#e8a857" stroke-width="25" stroke-linecap="round" fill="none"/>
+      <path d="M 62 161 Q 38 175 28 195" stroke="#e8a857" stroke-width="23" stroke-linecap="round" fill="none"/>
+      <path d="M 138 161 Q 162 175 172 195" stroke="#e8a857" stroke-width="23" stroke-linecap="round" fill="none"/>
+      <ellipse cx="100" cy="187" rx="44" ry="50" fill="#e8a857"/>
+      <ellipse cx="100" cy="193" rx="27" ry="32" fill="#f5d08a"/>
+      <circle cx="21" cy="202" r="17" fill="#e8a857"/>
+      <circle cx="179" cy="202" r="17" fill="#e8a857"/>
+      <ellipse cx="74" cy="263" rx="23" ry="14" fill="#e8a857"/>
+      <ellipse cx="126" cy="263" rx="23" ry="14" fill="#e8a857"/>
+      <circle cx="46" cy="37" r="31" fill="#e8a857"/>
+      <circle cx="154" cy="37" r="31" fill="#e8a857"/>
+      <circle cx="46" cy="37" r="18" fill="#b5651d"/>
+      <circle cx="154" cy="37" r="18" fill="#b5651d"/>
+      <circle cx="100" cy="85" r="65" fill="#e8a857"/>
+      <circle cx="79" cy="77" r="16" fill="#ffffff"/>
+      <circle cx="121" cy="77" r="16" fill="#ffffff"/>
+      <circle cx="82" cy="79" r="10" fill="#222222"/>
+      <circle cx="124" cy="79" r="10" fill="#222222"/>
+      <circle cx="84" cy="77" r="3.5" fill="#ffffff"/>
+      <circle cx="127" cy="77" r="3.5" fill="#ffffff"/>
+      <ellipse cx="100" cy="96" rx="11" ry="8" fill="#7b3f00"/>
+      <path d="M89 108 Q100 120 111 108" stroke="#7b3f00" stroke-width="4" fill="none" stroke-linecap="round"/>
+      <circle cx="63" cy="96" r="13" fill="#f48fb1" opacity="0.55"/>
+      <circle cx="137" cy="96" r="13" fill="#f48fb1" opacity="0.55"/>
+    </svg>
+  </div>
+
+  <p class="subtitle">かんじを よんで<br>こたえよう！</p>
+  <button class="btn-start" onclick="showCourseScreen()">▶ はじめる</button>
+  <p class="credit">© 2026 ヨビビ｜ご家庭・学校での利用はご自由にどうぞ。</p>
+</div>
+
+<!-- ══ コース選択画面 ══ -->
+<div class="screen" id="screen-course">
+  <h2 class="course-heading">なんもんやる？</h2>
+
+  <div class="mode-toggle">
+    <button class="btn-mode active" id="mode-btn-reading" onclick="switchMode('reading')">📖 よみクイズ</button>
+    <button class="btn-mode"        id="mode-btn-anaume"  onclick="switchMode('anaume')">📝 あなうめ</button>
+  </div>
+
+  <div class="bear-wrap">
+    <svg width="110" height="154" viewBox="0 0 200 280" xmlns="http://www.w3.org/2000/svg">
+      <path d="M 80 227 L 76 256" stroke="#e8a857" stroke-width="25" stroke-linecap="round" fill="none"/>
+      <path d="M 120 227 L 124 256" stroke="#e8a857" stroke-width="25" stroke-linecap="round" fill="none"/>
+      <path d="M 62 161 Q 38 175 28 195" stroke="#e8a857" stroke-width="23" stroke-linecap="round" fill="none"/>
+      <path d="M 138 161 Q 162 175 172 195" stroke="#e8a857" stroke-width="23" stroke-linecap="round" fill="none"/>
+      <ellipse cx="100" cy="187" rx="44" ry="50" fill="#e8a857"/>
+      <ellipse cx="100" cy="193" rx="27" ry="32" fill="#f5d08a"/>
+      <circle cx="21" cy="202" r="17" fill="#e8a857"/>
+      <circle cx="179" cy="202" r="17" fill="#e8a857"/>
+      <ellipse cx="74" cy="263" rx="23" ry="14" fill="#e8a857"/>
+      <ellipse cx="126" cy="263" rx="23" ry="14" fill="#e8a857"/>
+      <circle cx="46" cy="37" r="31" fill="#e8a857"/>
+      <circle cx="154" cy="37" r="31" fill="#e8a857"/>
+      <circle cx="46" cy="37" r="18" fill="#b5651d"/>
+      <circle cx="154" cy="37" r="18" fill="#b5651d"/>
+      <circle cx="100" cy="85" r="65" fill="#e8a857"/>
+      <circle cx="79" cy="77" r="16" fill="#ffffff"/>
+      <circle cx="121" cy="77" r="16" fill="#ffffff"/>
+      <circle cx="82" cy="79" r="10" fill="#222222"/>
+      <circle cx="124" cy="79" r="10" fill="#222222"/>
+      <circle cx="84" cy="77" r="3.5" fill="#ffffff"/>
+      <circle cx="127" cy="77" r="3.5" fill="#ffffff"/>
+      <ellipse cx="100" cy="96" rx="11" ry="8" fill="#7b3f00"/>
+      <path d="M89 108 Q100 120 111 108" stroke="#7b3f00" stroke-width="4" fill="none" stroke-linecap="round"/>
+      <circle cx="63" cy="96" r="13" fill="#f48fb1" opacity="0.55"/>
+      <circle cx="137" cy="96" r="13" fill="#f48fb1" opacity="0.55"/>
+    </svg>
+  </div>
+
+  <div class="course-list">
+    <button class="btn-course btn-course-green" onclick="selectCourse(10)">
+      <span class="btn-course-emoji">🌱</span>
+      <div>
+        <div class="btn-course-label">10もんコース</div>
+        <div class="btn-course-sub">きょうのれんしゅう！</div>
+      </div>
+    </button>
+    <button class="btn-course btn-course-orange" onclick="selectCourse(20)">
+      <span class="btn-course-emoji">⭐</span>
+      <div>
+        <div class="btn-course-label">20もんコース</div>
+        <div class="btn-course-sub">かなりがんばる！</div>
+      </div>
+    </button>
+    <button class="btn-course btn-course-red" onclick="selectCourse(30)">
+      <span class="btn-course-emoji">🔥</span>
+      <div>
+        <div class="btn-course-label">30もんコース</div>
+        <div class="btn-course-sub">かんじマスターをめざす！</div>
+      </div>
+    </button>
+  </div>
+</div>
+
+<!-- ══ 読みクイズ画面 ══ -->
+<div class="screen" id="screen-quiz">
+  <div class="progress-wrap">
+    <div class="progress-bar-bg">
+      <div class="progress-bar-fill" id="progress-fill" style="width:0%"></div>
+    </div>
+    <div class="progress-text" id="progress-text">1 / 10 もん</div>
+  </div>
+
+  <div class="kanji-card">
+    <div class="reading-type-badge badge-kun" id="reading-type-badge">くんよみ</div>
+    <div class="kanji-display" id="kanji-display">一</div>
+    <div class="kanji-hint" id="kanji-hint">よみかたは どれ？</div>
+  </div>
+
+  <div class="choices" id="choices"></div>
+  <div class="feedback" id="feedback"></div>
+
+  <div class="bear-area">
+  <div class="bear-wrap" id="quiz-bear">
+    <svg width="100" height="140" viewBox="0 0 200 280" xmlns="http://www.w3.org/2000/svg">
+      <!-- ふつう（問題表示中） -->
+      <g id="quiz-bear-normal">
+        <path d="M 80 227 L 76 256" stroke="#e8a857" stroke-width="25" stroke-linecap="round" fill="none"/>
+        <path d="M 120 227 L 124 256" stroke="#e8a857" stroke-width="25" stroke-linecap="round" fill="none"/>
+        <path d="M 62 161 Q 38 175 28 195" stroke="#e8a857" stroke-width="23" stroke-linecap="round" fill="none"/>
+        <path d="M 138 161 Q 162 175 172 195" stroke="#e8a857" stroke-width="23" stroke-linecap="round" fill="none"/>
+        <ellipse cx="100" cy="187" rx="44" ry="50" fill="#e8a857"/>
+        <ellipse cx="100" cy="193" rx="27" ry="32" fill="#f5d08a"/>
+        <circle cx="21" cy="202" r="17" fill="#e8a857"/>
+        <circle cx="179" cy="202" r="17" fill="#e8a857"/>
+        <ellipse cx="74" cy="263" rx="23" ry="14" fill="#e8a857"/>
+        <ellipse cx="126" cy="263" rx="23" ry="14" fill="#e8a857"/>
+        <circle cx="46" cy="37" r="31" fill="#e8a857"/>
+        <circle cx="154" cy="37" r="31" fill="#e8a857"/>
+        <circle cx="46" cy="37" r="18" fill="#b5651d"/>
+        <circle cx="154" cy="37" r="18" fill="#b5651d"/>
+        <circle cx="100" cy="85" r="65" fill="#e8a857"/>
+        <circle cx="79" cy="77" r="16" fill="#ffffff"/>
+        <circle cx="121" cy="77" r="16" fill="#ffffff"/>
+        <circle cx="82" cy="79" r="10" fill="#222222"/>
+        <circle cx="124" cy="79" r="10" fill="#222222"/>
+        <circle cx="84" cy="77" r="3.5" fill="#ffffff"/>
+        <circle cx="127" cy="77" r="3.5" fill="#ffffff"/>
+        <ellipse cx="100" cy="96" rx="11" ry="8" fill="#7b3f00"/>
+        <path d="M89 108 Q100 120 111 108" stroke="#7b3f00" stroke-width="4" fill="none" stroke-linecap="round"/>
+        <circle cx="63" cy="96" r="13" fill="#f48fb1" opacity="0.55"/>
+        <circle cx="137" cy="96" r="13" fill="#f48fb1" opacity="0.55"/>
+      </g>
+      <!-- せいかい（正解時） -->
+      <g id="quiz-bear-happy" style="display:none">
+        <text x="4" y="86" font-size="18" font-family="sans-serif">⭐</text>
+        <text x="162" y="86" font-size="18" font-family="sans-serif">⭐</text>
+        <path d="M 66 151 Q 38 127 22 103" stroke="#e8a857" stroke-width="23" stroke-linecap="round" fill="none"/>
+        <circle cx="15" cy="96" r="17" fill="#e8a857"/>
+        <path d="M 134 151 Q 162 127 178 103" stroke="#e8a857" stroke-width="23" stroke-linecap="round" fill="none"/>
+        <circle cx="185" cy="96" r="17" fill="#e8a857"/>
+        <path d="M 80 227 L 76 256" stroke="#e8a857" stroke-width="25" stroke-linecap="round" fill="none"/>
+        <path d="M 120 227 L 124 256" stroke="#e8a857" stroke-width="25" stroke-linecap="round" fill="none"/>
+        <ellipse cx="100" cy="187" rx="44" ry="50" fill="#e8a857"/>
+        <ellipse cx="100" cy="193" rx="27" ry="32" fill="#f5d08a"/>
+        <ellipse cx="74" cy="263" rx="23" ry="14" fill="#e8a857"/>
+        <ellipse cx="126" cy="263" rx="23" ry="14" fill="#e8a857"/>
+        <circle cx="46" cy="37" r="31" fill="#e8a857"/>
+        <circle cx="154" cy="37" r="31" fill="#e8a857"/>
+        <circle cx="46" cy="37" r="18" fill="#b5651d"/>
+        <circle cx="154" cy="37" r="18" fill="#b5651d"/>
+        <circle cx="100" cy="85" r="65" fill="#e8a857"/>
+        <path d="M63 77 Q79 63 95 77" stroke="#222222" stroke-width="5" fill="none" stroke-linecap="round"/>
+        <path d="M105 77 Q121 63 137 77" stroke="#222222" stroke-width="5" fill="none" stroke-linecap="round"/>
+        <ellipse cx="100" cy="96" rx="11" ry="8" fill="#7b3f00"/>
+        <path d="M83 105 Q100 126 117 105" stroke="#7b3f00" stroke-width="4.5" fill="none" stroke-linecap="round"/>
+        <circle cx="63" cy="96" r="14" fill="#f48fb1" opacity="0.70"/>
+        <circle cx="137" cy="96" r="14" fill="#f48fb1" opacity="0.70"/>
+      </g>
+      <!-- ざんねん（不正解時） -->
+      <g id="quiz-bear-sad" style="display:none">
+        <path d="M 80 227 L 76 256" stroke="#e8a857" stroke-width="25" stroke-linecap="round" fill="none"/>
+        <path d="M 120 227 L 124 256" stroke="#e8a857" stroke-width="25" stroke-linecap="round" fill="none"/>
+        <path d="M 62 163 Q 40 187 34 209" stroke="#e8a857" stroke-width="23" stroke-linecap="round" fill="none"/>
+        <path d="M 138 163 Q 160 187 166 209" stroke="#e8a857" stroke-width="23" stroke-linecap="round" fill="none"/>
+        <ellipse cx="100" cy="187" rx="44" ry="50" fill="#e8a857"/>
+        <ellipse cx="100" cy="193" rx="27" ry="32" fill="#f5d08a"/>
+        <circle cx="27" cy="216" r="17" fill="#e8a857"/>
+        <circle cx="173" cy="216" r="17" fill="#e8a857"/>
+        <ellipse cx="74" cy="263" rx="23" ry="14" fill="#e8a857"/>
+        <ellipse cx="126" cy="263" rx="23" ry="14" fill="#e8a857"/>
+        <circle cx="46" cy="37" r="31" fill="#e8a857"/>
+        <circle cx="154" cy="37" r="31" fill="#e8a857"/>
+        <circle cx="46" cy="37" r="18" fill="#b5651d"/>
+        <circle cx="154" cy="37" r="18" fill="#b5651d"/>
+        <circle cx="100" cy="85" r="65" fill="#e8a857"/>
+        <circle cx="79" cy="77" r="16" fill="#ffffff"/>
+        <circle cx="121" cy="77" r="16" fill="#ffffff"/>
+        <circle cx="82" cy="79" r="10" fill="#222222"/>
+        <circle cx="124" cy="79" r="10" fill="#222222"/>
+        <circle cx="84" cy="77" r="3.5" fill="#ffffff"/>
+        <circle cx="127" cy="77" r="3.5" fill="#ffffff"/>
+        <path d="M62 52 L83 43" stroke="#7b3f00" stroke-width="5" fill="none" stroke-linecap="round"/>
+        <path d="M117 43 L138 52" stroke="#7b3f00" stroke-width="5" fill="none" stroke-linecap="round"/>
+        <ellipse cx="100" cy="96" rx="11" ry="8" fill="#7b3f00"/>
+        <path d="M89 119 Q100 108 111 119" stroke="#7b3f00" stroke-width="4" fill="none" stroke-linecap="round"/>
+        <circle cx="63" cy="96" r="12" fill="#f48fb1" opacity="0.42"/>
+        <circle cx="137" cy="96" r="12" fill="#f48fb1" opacity="0.42"/>
+        <ellipse cx="130" cy="97" rx="6" ry="10" fill="#90CAF9" opacity="0.85"/>
+      </g>
+    </svg>
+  </div>
+  <button class="restart-btn" onclick="showRestartConfirm()">さいしょから</button>
+  </div>
+</div>
+
+<!-- ══ 穴埋めクイズ画面 ══ -->
+<div class="screen" id="screen-anaume">
+  <div class="progress-wrap">
+    <div class="progress-bar-bg">
+      <div class="progress-bar-fill" id="anaume-progress-fill" style="width:0%"></div>
+    </div>
+    <div class="progress-text" id="anaume-progress-text">1 / 10 もん</div>
+  </div>
+
+  <div class="anaume-sentence-card">
+    <div class="reading-type-badge badge-ana">あなうめ</div>
+    <div class="anaume-sentence" id="anaume-sentence"></div>
+  </div>
+
+  <div class="choices" id="anaume-choices"></div>
+  <div class="feedback" id="anaume-feedback"></div>
+
+  <div class="bear-area">
+  <div class="bear-wrap" id="anaume-bear">
+    <svg width="100" height="140" viewBox="0 0 200 280" xmlns="http://www.w3.org/2000/svg">
+      <!-- ふつう（問題表示中） -->
+      <g id="anaume-bear-normal">
+        <path d="M 80 227 L 76 256" stroke="#e8a857" stroke-width="25" stroke-linecap="round" fill="none"/>
+        <path d="M 120 227 L 124 256" stroke="#e8a857" stroke-width="25" stroke-linecap="round" fill="none"/>
+        <path d="M 62 161 Q 38 175 28 195" stroke="#e8a857" stroke-width="23" stroke-linecap="round" fill="none"/>
+        <path d="M 138 161 Q 162 175 172 195" stroke="#e8a857" stroke-width="23" stroke-linecap="round" fill="none"/>
+        <ellipse cx="100" cy="187" rx="44" ry="50" fill="#e8a857"/>
+        <ellipse cx="100" cy="193" rx="27" ry="32" fill="#f5d08a"/>
+        <circle cx="21" cy="202" r="17" fill="#e8a857"/>
+        <circle cx="179" cy="202" r="17" fill="#e8a857"/>
+        <ellipse cx="74" cy="263" rx="23" ry="14" fill="#e8a857"/>
+        <ellipse cx="126" cy="263" rx="23" ry="14" fill="#e8a857"/>
+        <circle cx="46" cy="37" r="31" fill="#e8a857"/>
+        <circle cx="154" cy="37" r="31" fill="#e8a857"/>
+        <circle cx="46" cy="37" r="18" fill="#b5651d"/>
+        <circle cx="154" cy="37" r="18" fill="#b5651d"/>
+        <circle cx="100" cy="85" r="65" fill="#e8a857"/>
+        <circle cx="79" cy="77" r="16" fill="#ffffff"/>
+        <circle cx="121" cy="77" r="16" fill="#ffffff"/>
+        <circle cx="82" cy="79" r="10" fill="#222222"/>
+        <circle cx="124" cy="79" r="10" fill="#222222"/>
+        <circle cx="84" cy="77" r="3.5" fill="#ffffff"/>
+        <circle cx="127" cy="77" r="3.5" fill="#ffffff"/>
+        <ellipse cx="100" cy="96" rx="11" ry="8" fill="#7b3f00"/>
+        <path d="M89 108 Q100 120 111 108" stroke="#7b3f00" stroke-width="4" fill="none" stroke-linecap="round"/>
+        <circle cx="63" cy="96" r="13" fill="#f48fb1" opacity="0.55"/>
+        <circle cx="137" cy="96" r="13" fill="#f48fb1" opacity="0.55"/>
+      </g>
+      <!-- せいかい（正解時） -->
+      <g id="anaume-bear-happy" style="display:none">
+        <text x="4" y="86" font-size="18" font-family="sans-serif">⭐</text>
+        <text x="162" y="86" font-size="18" font-family="sans-serif">⭐</text>
+        <path d="M 66 151 Q 38 127 22 103" stroke="#e8a857" stroke-width="23" stroke-linecap="round" fill="none"/>
+        <circle cx="15" cy="96" r="17" fill="#e8a857"/>
+        <path d="M 134 151 Q 162 127 178 103" stroke="#e8a857" stroke-width="23" stroke-linecap="round" fill="none"/>
+        <circle cx="185" cy="96" r="17" fill="#e8a857"/>
+        <path d="M 80 227 L 76 256" stroke="#e8a857" stroke-width="25" stroke-linecap="round" fill="none"/>
+        <path d="M 120 227 L 124 256" stroke="#e8a857" stroke-width="25" stroke-linecap="round" fill="none"/>
+        <ellipse cx="100" cy="187" rx="44" ry="50" fill="#e8a857"/>
+        <ellipse cx="100" cy="193" rx="27" ry="32" fill="#f5d08a"/>
+        <ellipse cx="74" cy="263" rx="23" ry="14" fill="#e8a857"/>
+        <ellipse cx="126" cy="263" rx="23" ry="14" fill="#e8a857"/>
+        <circle cx="46" cy="37" r="31" fill="#e8a857"/>
+        <circle cx="154" cy="37" r="31" fill="#e8a857"/>
+        <circle cx="46" cy="37" r="18" fill="#b5651d"/>
+        <circle cx="154" cy="37" r="18" fill="#b5651d"/>
+        <circle cx="100" cy="85" r="65" fill="#e8a857"/>
+        <path d="M63 77 Q79 63 95 77" stroke="#222222" stroke-width="5" fill="none" stroke-linecap="round"/>
+        <path d="M105 77 Q121 63 137 77" stroke="#222222" stroke-width="5" fill="none" stroke-linecap="round"/>
+        <ellipse cx="100" cy="96" rx="11" ry="8" fill="#7b3f00"/>
+        <path d="M83 105 Q100 126 117 105" stroke="#7b3f00" stroke-width="4.5" fill="none" stroke-linecap="round"/>
+        <circle cx="63" cy="96" r="14" fill="#f48fb1" opacity="0.70"/>
+        <circle cx="137" cy="96" r="14" fill="#f48fb1" opacity="0.70"/>
+      </g>
+      <!-- ざんねん（不正解時） -->
+      <g id="anaume-bear-sad" style="display:none">
+        <path d="M 80 227 L 76 256" stroke="#e8a857" stroke-width="25" stroke-linecap="round" fill="none"/>
+        <path d="M 120 227 L 124 256" stroke="#e8a857" stroke-width="25" stroke-linecap="round" fill="none"/>
+        <path d="M 62 163 Q 40 187 34 209" stroke="#e8a857" stroke-width="23" stroke-linecap="round" fill="none"/>
+        <path d="M 138 163 Q 160 187 166 209" stroke="#e8a857" stroke-width="23" stroke-linecap="round" fill="none"/>
+        <ellipse cx="100" cy="187" rx="44" ry="50" fill="#e8a857"/>
+        <ellipse cx="100" cy="193" rx="27" ry="32" fill="#f5d08a"/>
+        <circle cx="27" cy="216" r="17" fill="#e8a857"/>
+        <circle cx="173" cy="216" r="17" fill="#e8a857"/>
+        <ellipse cx="74" cy="263" rx="23" ry="14" fill="#e8a857"/>
+        <ellipse cx="126" cy="263" rx="23" ry="14" fill="#e8a857"/>
+        <circle cx="46" cy="37" r="31" fill="#e8a857"/>
+        <circle cx="154" cy="37" r="31" fill="#e8a857"/>
+        <circle cx="46" cy="37" r="18" fill="#b5651d"/>
+        <circle cx="154" cy="37" r="18" fill="#b5651d"/>
+        <circle cx="100" cy="85" r="65" fill="#e8a857"/>
+        <circle cx="79" cy="77" r="16" fill="#ffffff"/>
+        <circle cx="121" cy="77" r="16" fill="#ffffff"/>
+        <circle cx="82" cy="79" r="10" fill="#222222"/>
+        <circle cx="124" cy="79" r="10" fill="#222222"/>
+        <circle cx="84" cy="77" r="3.5" fill="#ffffff"/>
+        <circle cx="127" cy="77" r="3.5" fill="#ffffff"/>
+        <path d="M62 52 L83 43" stroke="#7b3f00" stroke-width="5" fill="none" stroke-linecap="round"/>
+        <path d="M117 43 L138 52" stroke="#7b3f00" stroke-width="5" fill="none" stroke-linecap="round"/>
+        <ellipse cx="100" cy="96" rx="11" ry="8" fill="#7b3f00"/>
+        <path d="M89 119 Q100 108 111 119" stroke="#7b3f00" stroke-width="4" fill="none" stroke-linecap="round"/>
+        <circle cx="63" cy="96" r="12" fill="#f48fb1" opacity="0.42"/>
+        <circle cx="137" cy="96" r="12" fill="#f48fb1" opacity="0.42"/>
+        <ellipse cx="130" cy="97" rx="6" ry="10" fill="#90CAF9" opacity="0.85"/>
+      </g>
+    </svg>
+  </div>
+  <button class="restart-btn" onclick="showRestartConfirm()">さいしょから</button>
+  </div>
+</div>
+
+<!-- ══ 結果画面 ══ -->
+<div class="screen" id="screen-result">
+  <h2 class="result-heading">🎉 おわり！</h2>
+
+  <div class="bear-wrap" id="result-bear">
+    <svg width="130" height="182" viewBox="0 0 200 280" xmlns="http://www.w3.org/2000/svg">
+      <text x="4" y="86" font-size="18" font-family="sans-serif">⭐</text>
+      <text x="162" y="86" font-size="18" font-family="sans-serif">⭐</text>
+      <path d="M 66 151 Q 38 127 22 103" stroke="#e8a857" stroke-width="23" stroke-linecap="round" fill="none"/>
+      <circle cx="15" cy="96" r="17" fill="#e8a857"/>
+      <path d="M 134 151 Q 162 127 178 103" stroke="#e8a857" stroke-width="23" stroke-linecap="round" fill="none"/>
+      <circle cx="185" cy="96" r="17" fill="#e8a857"/>
+      <path d="M 80 227 L 76 256" stroke="#e8a857" stroke-width="25" stroke-linecap="round" fill="none"/>
+      <path d="M 120 227 L 124 256" stroke="#e8a857" stroke-width="25" stroke-linecap="round" fill="none"/>
+      <ellipse cx="100" cy="187" rx="44" ry="50" fill="#e8a857"/>
+      <ellipse cx="100" cy="193" rx="27" ry="32" fill="#f5d08a"/>
+      <ellipse cx="74" cy="263" rx="23" ry="14" fill="#e8a857"/>
+      <ellipse cx="126" cy="263" rx="23" ry="14" fill="#e8a857"/>
+      <circle cx="46" cy="37" r="31" fill="#e8a857"/>
+      <circle cx="154" cy="37" r="31" fill="#e8a857"/>
+      <circle cx="46" cy="37" r="18" fill="#b5651d"/>
+      <circle cx="154" cy="37" r="18" fill="#b5651d"/>
+      <circle cx="100" cy="85" r="65" fill="#e8a857"/>
+      <path d="M63 77 Q79 63 95 77" stroke="#222222" stroke-width="5" fill="none" stroke-linecap="round"/>
+      <path d="M105 77 Q121 63 137 77" stroke="#222222" stroke-width="5" fill="none" stroke-linecap="round"/>
+      <ellipse cx="100" cy="96" rx="11" ry="8" fill="#7b3f00"/>
+      <path d="M83 105 Q100 126 117 105" stroke="#7b3f00" stroke-width="4.5" fill="none" stroke-linecap="round"/>
+      <circle cx="63" cy="96" r="14" fill="#f48fb1" opacity="0.70"/>
+      <circle cx="137" cy="96" r="14" fill="#f48fb1" opacity="0.70"/>
+    </svg>
+  </div>
+
+  <p class="score-text" id="score-text"></p>
+
+  <div class="rank-card">
+    <p class="rank-label">あなたの しょうごうは…</p>
+    <div class="rank-title" id="rank-title"></div>
+    <p class="rank-desc"  id="rank-desc"></p>
+  </div>
+
+  <div class="rank-card" id="bonus-card"
+       style="display:none; background:linear-gradient(135deg,#fff8e1,#fff3e0); border:2px solid #ff9800;">
+    <p class="rank-label">✨ ボーナス称号</p>
+    <div class="rank-title" id="bonus-title"></div>
+    <p class="rank-desc"  id="bonus-desc"></p>
+  </div>
+
+  <button class="btn-start" onclick="startGame()">▶ もういちど</button>
+</div>
+
+<!-- ── 確認モーダル ── -->
+<div id="restart-modal" style="display:none">
+  <div class="restart-modal-overlay">
+    <div class="restart-modal-box">
+      <p class="restart-modal-text">ほんとうに<br>さいしょから やる？</p>
+      <div class="restart-modal-btns">
+        <button class="btn-modal-yes" onclick="confirmRestart()">はい</button>
+        <button class="btn-modal-no"  onclick="cancelRestart()">いいえ</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ════════════════════════════════════════
+   漢字データ（小学1年生 79字（人=ジン/ニン、月=ゲツ/ガツ は2つとも出題））
+   文部科学省学習指導要領準拠
+   type:"on"  → 音読み（カタカナ）
+   type:"kun" → 訓読み（ひらがな）
+   訓なし / 音なし の場合はその種別のエントリを省略
+════════════════════════════════════════ */
+const KANJI_DATA = [
+  // 数
+  { kanji:"一",  type:"on",  reading:"イチ"    },
+  { kanji:"一",  type:"kun", reading:"ひとつ"  },
+  { kanji:"二",  type:"on",  reading:"ニ"      },
+  { kanji:"二",  type:"kun", reading:"ふたつ"  },
+  { kanji:"三",  type:"on",  reading:"サン"    },
+  { kanji:"三",  type:"kun", reading:"みっつ"  },
+  { kanji:"四",  type:"on",  reading:"シ"      },
+  { kanji:"四",  type:"kun", reading:"よっつ"  },
+  { kanji:"五",  type:"on",  reading:"ゴ"      },
+  { kanji:"五",  type:"kun", reading:"いつつ"  },
+  { kanji:"六",  type:"on",  reading:"ロク"    },
+  { kanji:"六",  type:"kun", reading:"むっつ"  },
+  { kanji:"七",  type:"on",  reading:"シチ"    },
+  { kanji:"七",  type:"kun", reading:"ななつ"  },
+  { kanji:"八",  type:"on",  reading:"ハチ"    },
+  { kanji:"八",  type:"kun", reading:"やっつ"  },
+  { kanji:"九",  type:"on",  reading:"キュウ"  },
+  { kanji:"九",  type:"kun", reading:"ここのつ"},
+  { kanji:"十",  type:"on",  reading:"ジュウ"  },
+  { kanji:"十",  type:"kun", reading:"とお"    },
+  { kanji:"百",  type:"on",  reading:"ヒャク"  },            // 訓なし
+  { kanji:"千",  type:"on",  reading:"セン"    },
+  { kanji:"千",  type:"kun", reading:"ち"      },
+  { kanji:"万",  type:"on",  reading:"マン"    },            // 訓なし
+  // 方向・大きさ
+  { kanji:"上",  type:"on",  reading:"ジョウ"  },
+  { kanji:"上",  type:"kun", reading:"うえ"    },
+  { kanji:"下",  type:"on",  reading:"ゲ"      },
+  { kanji:"下",  type:"kun", reading:"した"    },
+  { kanji:"左",  type:"on",  reading:"サ"      },
+  { kanji:"左",  type:"kun", reading:"ひだり"  },
+  { kanji:"右",  type:"on",  reading:"ウ"      },
+  { kanji:"右",  type:"kun", reading:"みぎ"    },
+  { kanji:"中",  type:"on",  reading:"チュウ"  },
+  { kanji:"中",  type:"kun", reading:"なか"    },
+  { kanji:"大",  type:"on",  reading:"ダイ"    },
+  { kanji:"大",  type:"kun", reading:"おおきい"},
+  { kanji:"小",  type:"on",  reading:"ショウ"  },
+  { kanji:"小",  type:"kun", reading:"ちいさい"},
+  // 曜日・自然
+  { kanji:"日",  type:"on",  reading:"ニチ"    },
+  { kanji:"日",  type:"kun", reading:"ひ"      },
+  { kanji:"月",  type:"on",  reading:"ゲツ"    },
+  { kanji:"月",  type:"on",  reading:"ガツ"    },
+  { kanji:"月",  type:"kun", reading:"つき"    },
+  { kanji:"火",  type:"on",  reading:"カ"      },
+  { kanji:"火",  type:"kun", reading:"ひ"      },
+  { kanji:"水",  type:"on",  reading:"スイ"    },
+  { kanji:"水",  type:"kun", reading:"みず"    },
+  { kanji:"木",  type:"on",  reading:"モク"    },
+  { kanji:"木",  type:"kun", reading:"き"      },
+  { kanji:"金",  type:"on",  reading:"キン"    },
+  { kanji:"金",  type:"kun", reading:"かね"    },
+  { kanji:"土",  type:"on",  reading:"ド"      },
+  { kanji:"土",  type:"kun", reading:"つち"    },
+  // 地形・自然
+  { kanji:"山",  type:"on",  reading:"サン"    },
+  { kanji:"山",  type:"kun", reading:"やま"    },
+  { kanji:"川",  type:"kun", reading:"かわ"    },            // 音なし
+  { kanji:"田",  type:"on",  reading:"デン"    },
+  { kanji:"田",  type:"kun", reading:"た"      },
+  { kanji:"力",  type:"on",  reading:"リョク"  },
+  { kanji:"力",  type:"kun", reading:"ちから"  },
+  // 体
+  { kanji:"目",  type:"on",  reading:"モク"    },
+  { kanji:"目",  type:"kun", reading:"め"      },
+  { kanji:"口",  type:"on",  reading:"コウ"    },
+  { kanji:"口",  type:"kun", reading:"くち"    },
+  { kanji:"手",  type:"on",  reading:"シュ"    },
+  { kanji:"手",  type:"kun", reading:"て"      },
+  { kanji:"足",  type:"on",  reading:"ソク"    },
+  { kanji:"足",  type:"kun", reading:"あし"    },
+  // 人
+  { kanji:"男",  type:"on",  reading:"ダン"    },
+  { kanji:"男",  type:"kun", reading:"おとこ"  },
+  { kanji:"女",  type:"on",  reading:"ジョ"    },
+  { kanji:"女",  type:"kun", reading:"おんな"  },
+  { kanji:"子",  type:"on",  reading:"シ"      },
+  { kanji:"子",  type:"kun", reading:"こ"      },
+  // 時・学校
+  { kanji:"年",  type:"on",  reading:"ネン"    },
+  { kanji:"年",  type:"kun", reading:"とし"    },
+  { kanji:"生",  type:"on",  reading:"セイ"    },
+  { kanji:"生",  type:"kun", reading:"いきる"  },
+  { kanji:"先",  type:"on",  reading:"セン"    },
+  { kanji:"先",  type:"kun", reading:"さき"    },
+  // 色
+  { kanji:"白",  type:"on",  reading:"ハク"    },
+  { kanji:"白",  type:"kun", reading:"しろ"    },
+  { kanji:"赤",  type:"on",  reading:"セキ"    },
+  { kanji:"赤",  type:"kun", reading:"あか"    },
+  { kanji:"青",  type:"on",  reading:"セイ"    },
+  { kanji:"青",  type:"kun", reading:"あお"    },
+  // 位置
+  { kanji:"前",  type:"on",  reading:"ゼン"    },
+  { kanji:"前",  type:"kun", reading:"まえ"    },
+  { kanji:"後",  type:"on",  reading:"ゴ"      },
+  { kanji:"後",  type:"kun", reading:"うしろ"  },
+  // 物・形
+  { kanji:"円",  type:"on",  reading:"エン"    },
+  { kanji:"円",  type:"kun", reading:"まるい"  },
+  { kanji:"玉",  type:"on",  reading:"ギョク"  },
+  { kanji:"玉",  type:"kun", reading:"たま"    },
+  { kanji:"王",  type:"on",  reading:"オウ"    },            // 訓なし
+  // 生き物
+  { kanji:"犬",  type:"on",  reading:"ケン"    },
+  { kanji:"犬",  type:"kun", reading:"いぬ"    },
+  { kanji:"虫",  type:"on",  reading:"チュウ"  },
+  { kanji:"虫",  type:"kun", reading:"むし"    },
+  { kanji:"貝",  type:"kun", reading:"かい"    },            // 音なし
+  // 植物
+  { kanji:"花",  type:"on",  reading:"カ"      },
+  { kanji:"花",  type:"kun", reading:"はな"    },
+  { kanji:"草",  type:"on",  reading:"ソウ"    },
+  { kanji:"草",  type:"kun", reading:"くさ"    },
+  { kanji:"竹",  type:"on",  reading:"チク"    },
+  { kanji:"竹",  type:"kun", reading:"たけ"    },
+  // 文字・言葉
+  { kanji:"正",  type:"on",  reading:"セイ"    },
+  { kanji:"正",  type:"kun", reading:"ただしい"},
+  { kanji:"本",  type:"on",  reading:"ホン"    },
+  { kanji:"本",  type:"kun", reading:"もと"    },
+  { kanji:"文",  type:"on",  reading:"ブン"    },            // 訓なし
+  { kanji:"音",  type:"on",  reading:"オン"    },
+  { kanji:"音",  type:"kun", reading:"おと"    },
+  { kanji:"字",  type:"on",  reading:"ジ"      },            // 訓なし
+  { kanji:"名",  type:"on",  reading:"メイ"    },
+  { kanji:"名",  type:"kun", reading:"な"      },
+  { kanji:"立",  type:"on",  reading:"リツ"    },
+  { kanji:"立",  type:"kun", reading:"たつ"    },
+  { kanji:"早",  type:"on",  reading:"ソウ"    },
+  { kanji:"早",  type:"kun", reading:"はやい"  },
+  // その他
+  { kanji:"気",  type:"on",  reading:"キ"      },            // 訓なし
+  { kanji:"休",  type:"on",  reading:"キュウ"  },
+  { kanji:"休",  type:"kun", reading:"やすむ"  },
+  { kanji:"入",  type:"on",  reading:"ニュウ"  },
+  { kanji:"入",  type:"kun", reading:"はいる"  },
+  { kanji:"出",  type:"on",  reading:"シュツ"  },
+  { kanji:"出",  type:"kun", reading:"でる"    },
+  { kanji:"林",  type:"on",  reading:"リン"    },
+  { kanji:"林",  type:"kun", reading:"はやし"  },
+  { kanji:"森",  type:"on",  reading:"シン"    },
+  { kanji:"森",  type:"kun", reading:"もり"    },
+  { kanji:"校",  type:"on",  reading:"コウ"    },            // 訓なし
+  { kanji:"村",  type:"on",  reading:"ソン"    },
+  { kanji:"村",  type:"kun", reading:"むら"    },
+  { kanji:"学",  type:"on",  reading:"ガク"    },
+  { kanji:"学",  type:"kun", reading:"まなぶ"  },
+  { kanji:"空",  type:"on",  reading:"クウ"    },
+  { kanji:"空",  type:"kun", reading:"そら"    },
+  { kanji:"雨",  type:"on",  reading:"ウ"      },
+  { kanji:"雨",  type:"kun", reading:"あめ"    },
+  { kanji:"石",  type:"on",  reading:"セキ"    },
+  { kanji:"石",  type:"kun", reading:"いし"    },
+  { kanji:"糸",  type:"on",  reading:"シ"      },
+  { kanji:"糸",  type:"kun", reading:"いと"    },
+  // 追加3字
+  { kanji:"天",  type:"on",  reading:"テン"    },
+  { kanji:"天",  type:"kun", reading:"あま"    },
+  { kanji:"夕",  type:"kun", reading:"ゆう"    },            // 音なし
+  { kanji:"人",  type:"on",  reading:"ジン"    },
+  { kanji:"人",  type:"on",  reading:"ニン"    },
+  { kanji:"人",  type:"kun", reading:"ひと"    },
+];
+
+/* ════════════════════════════════════════
+   穴埋めクイズデータ（小学1年生 64問）
+   sentence : 文章（（ヒント）形式）
+   hint     : 語幹のひらがな（送り仮名なし）
+   answer   : 正解漢字
+   wrong    : 形・画数が似た不正解漢字3つ
+════════════════════════════════════════ */
+const ANAUME_DATA = [
+  { sentence:"（おお）声ではなす。",          answer:"大", wrong:["犬","天","人"]   },
+  { sentence:"（ちい）さいいぬ。",            answer:"小", wrong:["子","千","口"]   },
+  { sentence:"（しろ）いくも。",              answer:"白", wrong:["百","日","目"]   },
+  { sentence:"（あか）いはな。",              answer:"赤", wrong:["青","先","足"]   },
+  { sentence:"（あお）いそら。",              answer:"青", wrong:["赤","早","白"]   },
+  { sentence:"でん（しゃ）がはしる。",        answer:"車", wrong:["田","手","四"]   },
+  { sentence:"（いと）でぬう。",              answer:"糸", wrong:["金","竹","虫"]   },
+  { sentence:"（おと）がきこえる。",          answer:"音", wrong:["立","日","百"]   },
+  { sentence:"（くさ）がはえる。",            answer:"草", wrong:["花","竹","林"]   },
+  { sentence:"（たけ）やぶ。",               answer:"竹", wrong:["林","木","草"]   },
+  { sentence:"（やま）にのぼる。",            answer:"山", wrong:["三","川","土"]   },
+  { sentence:"（かわ）でおよぐ。",            answer:"川", wrong:["山","三","千"]   },
+  { sentence:"（ひ）がでる。",               answer:"日", wrong:["月","目","百"]   },
+  { sentence:"（つき）がきれい。",            answer:"月", wrong:["日","木","火"]   },
+  { sentence:"（き）がたかい。",              answer:"木", wrong:["本","林","目"]   },
+  { sentence:"（ひ）がもえる。",              answer:"火", wrong:["水","花","木"]   },
+  { sentence:"（みず）をのむ。",              answer:"水", wrong:["木","火","土"]   },
+  { sentence:"（かね）がなる。",              answer:"金", wrong:["木","土","林"]   },
+  { sentence:"（つち）をほる。",              answer:"土", wrong:["山","十","千"]   },
+  { sentence:"（め）でみる。",               answer:"目", wrong:["日","口","四"]   },
+  { sentence:"（くち）でたべる。",            answer:"口", wrong:["日","目","四"]   },
+  { sentence:"（て）でかく。",               answer:"手", wrong:["王","玉","千"]   },
+  { sentence:"（あし）ではしる。",            answer:"足", wrong:["先","赤","左"]   },
+  { sentence:"（いぬ）がほえる。",            answer:"犬", wrong:["大","天","人"]   },
+  { sentence:"（むし）をつかまえる。",        answer:"虫", wrong:["中","口","田"]   },
+  { sentence:"（かい）をひろう。",            answer:"貝", wrong:["目","田","口"]   },
+  { sentence:"（はな）がさく。",              answer:"花", wrong:["草","竹","林"]   },
+  { sentence:"（そら）をとぶ。",              answer:"空", wrong:["立","中","山"]   },
+  { sentence:"（あめ）がふる。",              answer:"雨", wrong:["百","田","白"]   },
+  { sentence:"（いし）をなげる。",            answer:"石", wrong:["右","百","白"]   },
+  { sentence:"（もり）のなか。",              answer:"森", wrong:["林","木","竹"]   },
+  { sentence:"（はやし）をあるく。",          answer:"林", wrong:["森","木","竹"]   },
+  { sentence:"（やす）みのひ。",              answer:"休", wrong:["木","本","林"]   },
+  { sentence:"（まな）ぶことがたのしい。",    answer:"学", wrong:["字","文","校"]   },
+  { sentence:"おとこの（こ）。",              answer:"子", wrong:["女","小","口"]   },
+  { sentence:"（おんな）のひと。",            answer:"女", wrong:["子","小","火"]   },
+  { sentence:"（ひと）がいる。",              answer:"人", wrong:["入","八","大"]   },
+  { sentence:"（ちから）もち。",              answer:"力", wrong:["九","万","口"]   },
+  { sentence:"（てん）きがいい。",            answer:"天", wrong:["大","犬","千"]   },
+  { sentence:"（ゆう）やけがきれい。",        answer:"夕", wrong:["月","万","千"]   },  { sentence:"りんごが（ふた）つある。", answer:"二", wrong:["一","三","工"]   },
+  { sentence:"（みっ）つのりんご。",    answer:"三", wrong:["二","川","一"]   },
+  { sentence:"（なな）つのほし。",      answer:"七", wrong:["十","土","九"]   },
+  { sentence:"（とお）かあそぶ。",      answer:"十", wrong:["千","土","王"]   },
+  { sentence:"（ひゃく）えんをはらう。", answer:"百", wrong:["白","日","目"]   },
+  { sentence:"つくえの（うえ）。",      answer:"上", wrong:["下","土","正"]   },
+  { sentence:"つくえの（した）。",      answer:"下", wrong:["上","七","大"]   },
+  { sentence:"はこの（なか）。",        answer:"中", wrong:["虫","口","田"]   },
+  { sentence:"（みぎ）てをあげる。",    answer:"右", wrong:["左","石","力"]   },
+  { sentence:"（ひだり）にまがる。",    answer:"左", wrong:["右","石","大"]   },
+  { sentence:"いえに（はい）る。",      answer:"入", wrong:["人","八","六"]   },
+  { sentence:"いえを（で）る。",        answer:"出", wrong:["山","田","中"]   },
+  { sentence:"（まえ）をむく。",        answer:"前", wrong:["先","後","白"]   },
+  { sentence:"（うしろ）をむく。",      answer:"後", wrong:["前","先","右"]   },
+  { sentence:"（な）まえをかく。",      answer:"名", wrong:["夕","右","石"]   },
+  { sentence:"（じ）をかく。",          answer:"字", wrong:["学","子","文"]   },
+  { sentence:"（むら）にすむ。",        answer:"村", wrong:["林","木","校"]   },
+  { sentence:"がっ（こう）へいく。",    answer:"校", wrong:["木","林","村"]   },
+  { sentence:"（はや）くおきる。",      answer:"早", wrong:["草","日","白"]   },
+  { sentence:"（ほん）をよむ。",        answer:"本", wrong:["木","休","林"]   },
+  { sentence:"（おとこ）のひと。",      answer:"男", wrong:["女","田","力"]   },
+  { sentence:"（た）んぼでいねをそだてる。", answer:"田", wrong:["目","四","口"]   },
+  { sentence:"（おう）さまがいる。",    answer:"王", wrong:["玉","五","正"]   },
+  { sentence:"（たま）をなげる。",      answer:"玉", wrong:["王","五","石"]   },
+];
+
+/* ────────────────────────────────────────
+   読みプール（重複排除済み）＆誤答生成
+   音読みプールはカタカナ・訓読みプールはひらがな
+   正解と同じ読みはプールから除外して3択生成
+──────────────────────────────────────── */
+const _onPool  = [...new Set(KANJI_DATA.filter(k => k.type === "on").map(k => k.reading))];
+const _kunPool = [...new Set(KANJI_DATA.filter(k => k.type === "kun").map(k => k.reading))];
+
+/* 同じ漢字の別の正しい読み（まちがい選択肢に出さない） */
+const _alsoOk = {
+  "月": ["ゲツ", "ガツ"],
+  "人": ["ジン", "ニン"],
+  "生": ["ショウ"],
+  "正": ["ショウ"],
+  "上": ["ショウ"],
+  "下": ["カ"],
+  "天": ["あめ"],
+  "小": ["こ", "お"],
+  "一": ["ひと"]
+};
+
+function _getWrong(reading, type, kanji) {
+  const ng = _alsoOk[kanji] || [];
+  const pool = (type === "on" ? _onPool : _kunPool)
+    .filter(r => r !== reading && !ng.includes(r));
+  return shuffle(pool).slice(0, 3);
+}
+
+/* ────────────────────────────────────────
+   訓読み 語幹・送り仮名テーブル
+   reading → 送り仮名部分（末尾）
+   送り仮名なしの読みはここに含めない
+──────────────────────────────────────── */
+const _kunOkurigana = {
+  // 数え方
+  "ひとつ":   "つ",
+  "ふたつ":   "つ",
+  "みっつ":   "つ",
+  "よっつ":   "つ",
+  "いつつ":   "つ",
+  "むっつ":   "つ",
+  "ななつ":   "つ",
+  "やっつ":   "つ",
+  "ここのつ": "つ",
+  // 形容詞
+  "おおきい": "きい",   // 大きい
+  "ちいさい": "さい",   // 小さい
+  "ただしい": "しい",   // 正しい
+  "はやい":   "い",     // 早い
+  "まるい":   "い",     // 円い
+  // 動詞
+  "いきる":   "きる",   // 生きる
+  "まなぶ":   "ぶ",     // 学ぶ
+  "たつ":     "つ",     // 立つ
+  "やすむ":   "む",     // 休む
+  "はいる":   "る",     // 入る
+  "でる":     "る",     // 出る
+  // 名詞（送り仮名あり）
+  "うしろ":   "ろ",     // 後ろ
+};
+
+/* カタカナ → ひらがな変換（音読みの表示用）
+   U+30A1(ァ)〜U+30F6(ヶ) を 0x60 引いてひらがなに変換 */
+function _toHiragana(str) {
+  return str.replace(/[ァ-ヶ]/g,
+    ch => String.fromCharCode(ch.charCodeAt(0) - 0x60));
+}
+
+/* 選択肢の表示用 HTML を生成する
+   おんよみ → ひらがなに変換して表示
+   くんよみ で送り仮名がある場合 → 語幹を <strong> で囲む
+   例: いきる → <strong>い</strong>きる */
+function _renderReading(reading, type) {
+  if (type !== "kun") return _toHiragana(reading);
+  const ok = _kunOkurigana[reading];
+  if (!ok) return reading;
+  const stem = reading.slice(0, reading.length - ok.length);
+  return `<strong>${stem}</strong>${ok}`;
+}
+
+/* ────────────────────────────────────────
+   ゲーム状態
+──────────────────────────────────────── */
+let gameMode        = "reading";   // "reading" | "anaume"
+let questions       = [];
+let qIndex          = 0;
+let score           = 0;
+let readingAnswered = false;
+let currentStreak   = 0;
+let maxStreak       = 0;
+
+/* ────────────────────────────────────────
+   ユーティリティ
+──────────────────────────────────────── */
+function shuffle(arr) {
+  const a = [...arr];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+function showScreen(id) {
+  document.querySelectorAll(".screen").forEach(s => s.classList.remove("active"));
+  document.getElementById(id).classList.add("active");
+}
+
+function setProgress(fillId, textId, index, total) {
+  const pct = Math.round((index / total) * 100);
+  document.getElementById(fillId).style.width = pct + "%";
+  document.getElementById(textId).textContent = (index + 1) + " / " + total + " もん";
+}
+
+/* ════════════════════════════════════════
+   Web Audio API 効果音
+   外部ファイル不要・完全オフライン動作
+════════════════════════════════════════ */
+let _audioCtx = null;
+
+function _ac() {
+  if (!_audioCtx) _audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  if (_audioCtx.state === 'suspended') _audioCtx.resume();
+  return _audioCtx;
+}
+
+function _tone(ctx, freq, type, startT, dur, vol) {
+  const osc = ctx.createOscillator();
+  const g   = ctx.createGain();
+  osc.connect(g); g.connect(ctx.destination);
+  osc.type = type;
+  osc.frequency.setValueAtTime(freq, startT);
+  g.gain.setValueAtTime(0, startT);
+  g.gain.linearRampToValueAtTime(vol,    startT + 0.012);
+  g.gain.exponentialRampToValueAtTime(0.0001, startT + dur);
+  osc.start(startT);
+  osc.stop(startT + dur + 0.02);
+}
+
+// ✅ 正解音「ポーン」
+function playCorrect() {
+  try {
+    const ctx = _ac(), t = ctx.currentTime;
+    [[523,0.00],[659,0.09],[784,0.18]].forEach(([f,d]) => _tone(ctx,f,'sine',t+d,0.30,0.28));
+  } catch(e) {}
+}
+
+// ❌ 不正解音「ブブー」
+function playWrong() {
+  try {
+    const ctx = _ac(), t = ctx.currentTime;
+    [0, 0.23].forEach(offset => {
+      const osc = ctx.createOscillator(), g = ctx.createGain();
+      osc.connect(g); g.connect(ctx.destination);
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(190, t+offset);
+      osc.frequency.linearRampToValueAtTime(100, t+offset+0.20);
+      g.gain.setValueAtTime(0.20, t+offset);
+      g.gain.exponentialRampToValueAtTime(0.0001, t+offset+0.22);
+      osc.start(t+offset); osc.stop(t+offset+0.24);
+    });
+  } catch(e) {}
+}
+
+// 🌟 称号ファンファーレ「ジャジャーン」
+function playFanfare() {
+  try {
+    const ctx = _ac(), t = ctx.currentTime;
+    [[392,0.00,0.14],[523,0.13,0.14],[659,0.26,0.14],[784,0.39,0.14]].forEach(([f,d,dur]) => {
+      _tone(ctx,f,'sine',t+d,dur+0.08,0.22);
+    });
+    [523,659,784,1047].forEach(f => _tone(ctx,f,'sine',t+0.54,1.00,0.18));
+  } catch(e) {}
+}
+
+// 🔘 ボタン「カチッ」
+function playClick() {
+  try {
+    const ctx = _ac(), t = ctx.currentTime;
+    const osc = ctx.createOscillator(), g = ctx.createGain();
+    osc.connect(g); g.connect(ctx.destination);
+    osc.type = 'square';
+    osc.frequency.setValueAtTime(900, t);
+    osc.frequency.exponentialRampToValueAtTime(480, t+0.05);
+    g.gain.setValueAtTime(0.10, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t+0.07);
+    osc.start(t); osc.stop(t+0.08);
+  } catch(e) {}
+}
+
+// 🔥 連続正解ボーナス「キラキラ上昇」
+function playStreakBonus() {
+  try {
+    const ctx = _ac(), t = ctx.currentTime;
+    [[523,0.00],[659,0.07],[784,0.14],[988,0.21],[1047,0.30]].forEach(([f,d]) => {
+      _tone(ctx,f,'sine',t+d,0.38,0.22);
+      _tone(ctx,f*2,'sine',t+d,0.22,0.06);
+    });
+  } catch(e) {}
+}
+
+/* ────────────────────────────────────────
+   コース選択 → ゲーム開始
+──────────────────────────────────────── */
+function startGame() {
+  showCourseScreen();
+}
+
+function showCourseScreen() {
+  playClick();
+  showScreen("screen-course");
+}
+
+function selectCourse(n) {
+  playClick();
+  if (gameMode === "anaume") {
+    questions = shuffle(ANAUME_DATA).slice(0, n);
+  } else {
+    questions = shuffle(KANJI_DATA).slice(0, n);
+  }
+  qIndex        = 0;
+  score         = 0;
+  currentStreak = 0;
+  maxStreak     = 0;
+  if (gameMode === "anaume") {
+    showAnaScreen(questions[0]);
+  } else {
+    showReadingScreen(questions[0]);
+  }
+}
+
+function switchMode(mode) {
+  gameMode = mode;
+  document.getElementById("mode-btn-reading").classList.toggle("active", mode === "reading");
+  document.getElementById("mode-btn-anaume").classList.toggle("active",  mode === "anaume");
+  playClick();
+}
+
+/* ════════════════════════════════════════
+   読みクイズ画面
+════════════════════════════════════════ */
+function showReadingScreen(q) {
+  readingAnswered = false;
+  showScreen("screen-quiz");
+  setProgress("progress-fill", "progress-text", qIndex, questions.length);
+
+  // 漢字・バッジ・ヒントを更新
+  document.getElementById("kanji-display").textContent = q.kanji;
+
+  const badge = document.getElementById("reading-type-badge");
+  badge.textContent = q.type === "on" ? "おんよみ" : "くんよみ";
+  badge.className   = q.type === "on" ? "reading-type-badge badge-on" : "reading-type-badge badge-kun";
+
+  document.getElementById("kanji-hint").textContent =
+    q.type === "on" ? "おんよみは どれ？" : "くんよみは どれ？";
+
+  const fb = document.getElementById("feedback");
+  fb.textContent = "";
+  fb.className   = "feedback";
+
+  // 誤答をプールから動的生成
+  const words     = shuffle([q.reading, ..._getWrong(q.reading, q.type, q.kanji)]);
+  const container = document.getElementById("choices");
+  container.innerHTML = "";
+  words.forEach(w => {
+    const btn = document.createElement("button");
+    btn.className = "btn-choice";
+    btn.dataset.reading = w;                      // 正誤判定用（元データのまま保持）
+    btn.innerHTML = _renderReading(w, q.type);   // 表示（音読みはひらがな変換済み）
+    btn.addEventListener("click", () => onReadingAnswer(btn, w, q.reading));
+    container.appendChild(btn);
+  });
+
+  quizBearNormal();
+}
+
+/* ────────────────────────────────────────
+   読みクイズ回答
+──────────────────────────────────────── */
+function onReadingAnswer(btn, chosen, correct) {
+  if (readingAnswered) return;
+  readingAnswered = true;
+
+  document.querySelectorAll(".btn-choice").forEach(b => { b.disabled = true; });
+
+  const fb = document.getElementById("feedback");
+
+  if (chosen === correct) {
+    score++;
+    currentStreak++;
+    if (currentStreak > maxStreak) maxStreak = currentStreak;
+
+    btn.classList.add("correct");
+
+    if (currentStreak === 5 || currentStreak === 7 || currentStreak === 10) {
+      playStreakBonus();
+    } else {
+      playCorrect();
+    }
+
+    let fbText = "✨ せいかい！ すごい！";
+    if      (currentStreak >= 10) fbText = "🌈 10れんぞく！かんじレインボー！";
+    else if (currentStreak >=  7) fbText = "⚡ 7れんぞく！かんじサンダー！";
+    else if (currentStreak >=  5) fbText = "🔥 5れんぞく！かんじファイヤー！";
+
+    fb.textContent = fbText;
+    fb.className   = "feedback ok";
+    quizBearHappy();
+    triggerBounce("quiz-bear");
+  } else {
+    currentStreak = 0;
+    playWrong();
+    btn.classList.add("wrong");
+    document.querySelectorAll(".btn-choice").forEach(b => {
+      if (b.dataset.reading === correct) b.classList.add("correct");
+    });
+    fb.textContent = "こたえは「" + _toHiragana(correct) + "」だよ！";
+    fb.className   = "feedback ng";
+    quizBearSad();
+  }
+
+  setTimeout(() => {
+    qIndex++;
+    if (qIndex < questions.length) {
+      showReadingScreen(questions[qIndex]);
+    } else {
+      showResult();
+    }
+  }, 1600);
+}
+
+/* ════════════════════════════════════════
+   穴埋めクイズ画面
+════════════════════════════════════════ */
+
+/* 文章中の（ヒント）部分を色付きspanに変換 */
+function renderSentence(sentence) {
+  return sentence.replace(/（([^）]+)）/g,
+    '<span class="anaume-hint">（$1）</span>');
+}
+
+function showAnaScreen(q) {
+  readingAnswered = false;
+  showScreen("screen-anaume");
+  setProgress("anaume-progress-fill", "anaume-progress-text", qIndex, questions.length);
+
+  document.getElementById("anaume-sentence").innerHTML = renderSentence(q.sentence);
+
+  const fb = document.getElementById("anaume-feedback");
+  fb.textContent = "";
+  fb.className   = "feedback";
+
+  const choices   = shuffle([q.answer, ...q.wrong]);
+  const container = document.getElementById("anaume-choices");
+  container.innerHTML = "";
+  choices.forEach(k => {
+    const btn = document.createElement("button");
+    btn.className = "btn-kanji-choice";
+    btn.textContent = k;
+    btn.addEventListener("click", () => onAnaAnswer(btn, k, q.answer));
+    container.appendChild(btn);
+  });
+
+  anaumeBearNormal();
+}
+
+function onAnaAnswer(btn, chosen, correct) {
+  if (readingAnswered) return;
+  readingAnswered = true;
+
+  document.querySelectorAll(".btn-kanji-choice").forEach(b => { b.disabled = true; });
+
+  const fb = document.getElementById("anaume-feedback");
+
+  if (chosen === correct) {
+    score++;
+    currentStreak++;
+    if (currentStreak > maxStreak) maxStreak = currentStreak;
+
+    btn.classList.add("correct");
+
+    if (currentStreak === 5 || currentStreak === 7 || currentStreak === 10) {
+      playStreakBonus();
+    } else {
+      playCorrect();
+    }
+
+    let fbText = "✨ せいかい！ すごい！";
+    if      (currentStreak >= 10) fbText = "🌈 10れんぞく！かんじレインボー！";
+    else if (currentStreak >=  7) fbText = "⚡ 7れんぞく！かんじサンダー！";
+    else if (currentStreak >=  5) fbText = "🔥 5れんぞく！かんじファイヤー！";
+
+    fb.textContent = fbText;
+    fb.className   = "feedback ok";
+    anaumeBearHappy();
+    triggerBounce("anaume-bear");
+  } else {
+    currentStreak = 0;
+    playWrong();
+    btn.classList.add("wrong");
+    document.querySelectorAll(".btn-kanji-choice").forEach(b => {
+      if (b.textContent === correct) b.classList.add("correct");
+    });
+    fb.textContent = "こたえは「" + correct + "」だよ！";
+    fb.className   = "feedback ng";
+    anaumeBearSad();
+  }
+
+  setTimeout(() => {
+    qIndex++;
+    if (qIndex < questions.length) {
+      showAnaScreen(questions[qIndex]);
+    } else {
+      showResult();
+    }
+  }, 1600);
+}
+
+/* ── 穴埋めクマ表情（3状態グループ切り替え）── */
+function _setBearState(prefix, state) {
+  ["normal", "happy", "sad"].forEach(s => {
+    const el = document.getElementById(prefix + "-" + s);
+    if (el) el.style.display = (s === state) ? "" : "none";
+  });
+}
+function anaumeBearNormal() { _setBearState("anaume-bear", "normal"); }
+function anaumeBearHappy()  { _setBearState("anaume-bear", "happy");  }
+function anaumeBearSad()    { _setBearState("anaume-bear", "sad");    }
+
+/* ── 読みクイズクマ表情 ── */
+function quizBearNormal() { _setBearState("quiz-bear", "normal"); }
+function quizBearHappy()  { _setBearState("quiz-bear", "happy");  }
+function quizBearSad()    { _setBearState("quiz-bear", "sad");    }
+
+/* ── さいしょから確認モーダル ── */
+function showRestartConfirm() {
+  playClick();
+  document.getElementById("restart-modal").style.display = "";
+}
+function cancelRestart() {
+  playClick();
+  document.getElementById("restart-modal").style.display = "none";
+}
+function confirmRestart() {
+  playClick();
+  document.getElementById("restart-modal").style.display = "none";
+  showCourseScreen();
+}
+
+function triggerBounce(id) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.classList.remove("bounce");
+  void el.offsetWidth;
+  el.classList.add("bounce");
+}
+
+/* ════════════════════════════════════════
+   称号リスト（スコア帯ごと・ランダムに1つ選出）
+   t: 称号（絵文字＋名前） / d: せりふ
+════════════════════════════════════════ */
+const RANK_TITLES = {
+  // 満点
+  perfect: [
+    { t:"🌟 かんじのてんさい",        d:"「あたまがきらきらしてるよ！」"   },
+    { t:"👑 かんじおうこくのおうさま", d:"「みんながひれふすよ！」"         },
+    { t:"🏆 かんじチャンピオン",      d:"「だれにもまけないよ！」"         },
+    { t:"🐉 かんじドラゴン",          d:"「かんじをひとのみ！」"           },
+    { t:"⚡ かんじでんきや",          d:"「びりびりするほどすごい！」"     },
+    { t:"🧙 かんじまほうつかい",      d:"「ことばがまほうになる！」"       },
+    { t:"🚀 かんじロケット",          d:"「そらたかくとんでいくよ！」"     },
+    { t:"🥋 かんじにんじゃ",          d:"「かげからあらわれる！」"         },
+  ],
+  // 高得点（80%以上）
+  high: [
+    { t:"🌈 かんじにじいろ",          d:"「いろんなかんじをしってるね！」" },
+    { t:"🦁 かんじライオン",          d:"「ほえると100てん！」"            },
+    { t:"🍣 かんじすしマスター",      d:"「ネタがそろってるよ！」"         },
+    { t:"✈️ かんじパイロット",        d:"「せかいをとびまわるよ！」"       },
+    { t:"🏰 かんじのおしろ",          d:"「りっぱなおしろをたてたよ！」"   },
+    { t:"🌻 かんじひまわり",          d:"「たいようにむかってのびる！」"   },
+    { t:"🎯 かんじハンター",          d:"「ねらいがするどい！」"           },
+    { t:"🚢 かんじせんちょう",        d:"「うみをわたっていくよ！」"       },
+    { t:"🤸 かんじたいそうせんしゅ",  d:"「くるくるまわるよ！」"           },
+  ],
+  // 中得点（50%以上79%以下）
+  mid: [
+    { t:"🍀 かんじのたんけんか",      d:"「どんどんすすもう！」"           },
+    { t:"🦊 かんじキツネ",            d:"「かしこくてずるがしこい！」"     },
+    { t:"🌊 かんじなみ",              d:"「どんぶらこどんぶらこ！」"       },
+    { t:"🍜 かんじラーメン",          d:"「あつあつ、もりもり！」"         },
+    { t:"🦋 かんじちょうちょ",        d:"「ひらひらまいあがる！」"         },
+    { t:"🎂 かんじケーキ",            d:"「レイヤーがたっぷり！」"         },
+    { t:"🌸 かんじさくら",            d:"「はらはらちってきれい！」"       },
+    { t:"🕵️ かんじたんていさん",      d:"「まちがいをみつけるよ！」"       },
+    { t:"🐬 かんじイルカ",            d:"「すいすいおよいでるよ！」"       },
+    { t:"🎪 かんじサーカス",          d:"「みんなをわらわせるよ！」"       },
+  ],
+  // 低得点（50%未満）
+  low: [
+    { t:"🌱 かんじのたまご",          d:"「これからどんどんそだつよ！」"   },
+    { t:"🐣 かんじひよこ",            d:"「ぴよぴよ、れんしゅうしよう！」" },
+    { t:"🌙 かんじのたびびと",        d:"「まだまだたびはつづくよ！」"     },
+    { t:"🍡 かんじだんご",            d:"「あまくておいしいね！」"         },
+    { t:"⛄ かんじゆきだるま",        d:"「まるまるふっくら！」"           },
+    { t:"🍎 かんじりんご",            d:"「まいにちたべると？」"           },
+    { t:"👻 かんじおばけ",            d:"「ひらがなもよめるよ〜」"         },
+    { t:"🤖 かんじロボット",          d:"「プログラムにかんじをインストール！」" },
+    { t:"👾 かんじエイリアン",        d:"「ちきゅうのかんじをけんきゅうちゅう！」" },
+    { t:"🐙 かんじタコ",              d:"「あしがはっぽんあるよ！」"       },
+    { t:"🍙 かんじおにぎり",          d:"「ぎゅっとつまってるよ！」"       },
+    { t:"🐼 かんじパンダ",            d:"「まいにちもぐもぐべんきょう！」" },
+  ],
+};
+
+function pickRank(ratio) {
+  let tier;
+  if      (ratio === 1)  tier = RANK_TITLES.perfect;
+  else if (ratio >= 0.8) tier = RANK_TITLES.high;
+  else if (ratio >= 0.5) tier = RANK_TITLES.mid;
+  else                   tier = RANK_TITLES.low;
+  return tier[Math.floor(Math.random() * tier.length)];
+}
+
+/* 称号テキストが枠内に収まるようフォントを自動縮小（1行キープ） */
+function fitRankTitle(el) {
+  el.style.fontSize = "";                       // CSS既定サイズへリセット
+  let size = parseFloat(getComputedStyle(el).fontSize);
+  const min = 16;
+  while (el.scrollWidth > el.clientWidth && size > min) {
+    size -= 1;
+    el.style.fontSize = size + "px";
+  }
+}
+
+/* ════════════════════════════════════════
+   結果画面
+════════════════════════════════════════ */
+function showResult() {
+  showScreen("screen-result");
+  setTimeout(() => { playFanfare(); }, 320);
+
+  const total = questions.length;
+  document.getElementById("score-text").textContent =
+    total + "もんちゅう " + score + "もん せいかい！";
+
+  const ratio = score / total;
+  const rank = pickRank(ratio);
+
+  const rankTitleEl = document.getElementById("rank-title");
+  rankTitleEl.textContent = rank.t;
+  document.getElementById("rank-desc").textContent = rank.d;
+  fitRankTitle(rankTitleEl);
+
+  let bonusTitle = "", bonusDesc = "";
+  if      (maxStreak >= 10) { bonusTitle = "🌈 かんじレインボー！"; bonusDesc = "「10もんれんぞくせいかい！にじがでた！」"; }
+  else if (maxStreak >=  7) { bonusTitle = "⚡ かんじサンダー！";   bonusDesc = "「はやすぎてかみなりおちた！」";           }
+  else if (maxStreak >=  5) { bonusTitle = "🔥 かんじファイヤー！"; bonusDesc = "「5もんれんぞくせいかい！」";              }
+
+  const bonusCard = document.getElementById("bonus-card");
+  if (bonusTitle) {
+    const bonusTitleEl = document.getElementById("bonus-title");
+    bonusTitleEl.textContent = bonusTitle;
+    document.getElementById("bonus-desc").textContent = bonusDesc;
+    bonusCard.style.display = "block";
+    fitRankTitle(bonusTitleEl);   // 表示後に計測して収める
+  } else {
+    bonusCard.style.display = "none";
+  }
+
+  if (ratio === 1) spawnConfetti();
+  triggerBounce("result-bear");
+}
+
+/* ════════════════════════════════════════
+   紙吹雪
+════════════════════════════════════════ */
+function spawnConfetti() {
+  const container = document.getElementById("confetti-container");
+  container.innerHTML = "";
+  const colors = ["#f44336","#ff9800","#ffeb3b","#4caf50","#2196f3","#9c27b0","#00bcd4","#ff5722"];
+  for (let i = 0; i < 60; i++) {
+    const el = document.createElement("div");
+    el.className = "confetti-piece";
+    el.style.left              = Math.random() * 100 + "vw";
+    el.style.top               = "-20px";
+    el.style.background        = colors[Math.floor(Math.random() * colors.length)];
+    el.style.borderRadius      = Math.random() > 0.5 ? "50%" : "2px";
+    el.style.width             = (8  + Math.random() * 8)  + "px";
+    el.style.height            = (10 + Math.random() * 10) + "px";
+    el.style.animationDuration = (1.5 + Math.random() * 2.5) + "s";
+    el.style.animationDelay    = (Math.random() * 1) + "s";
+    container.appendChild(el);
+  }
+  setTimeout(() => { container.innerHTML = ""; }, 4000);
+}
+</script>
+</body>
+</html>
